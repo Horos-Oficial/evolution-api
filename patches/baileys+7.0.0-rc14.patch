@@ -1,3 +1,26 @@
+diff --git a/node_modules/baileys/lib/Socket/chats.js b/node_modules/baileys/lib/Socket/chats.js
+index 711e7f1..98c1cfb 100644
+--- a/node_modules/baileys/lib/Socket/chats.js
++++ b/node_modules/baileys/lib/Socket/chats.js
+@@ -481,8 +481,17 @@ export const makeChatsSocket = (config) => {
+                 const decoded = await extractSyncdPatches(result, config?.options);
+                 for (const key in decoded) {
+                     const name = key;
+-                    const { patches, hasMorePatches, snapshot } = decoded[name];
++                    const { patches, hasMorePatches, snapshot, error: serverError } = decoded[name];
+                     try {
++                        // O servidor recusou a versão local (ex.: estado velho depois de reconectar com QR). Sem isto a
++                        // coleção ficava presa e as etiquetas paravam de chegar: descarta a versão local e o catch abaixo
++                        // pede a cópia completa desde o zero (como num pareamento novo) na próxima volta
++                        if (serverError && !snapshot && !patches.length) {
++                            const bad = states[name].version;
++                            await authState.keys.set({ 'app-state-sync-version': { [name]: null } });
++                            delete initialVersionMap[name];
++                            throw new Boom(`app state sync error for ${name} from v${bad}`, { statusCode: 409 });
++                        }
+                         if (snapshot) {
+                             const { state: newState, mutationMap } = await decodeSyncdSnapshot(name, snapshot, getCachedAppStateSyncKey, initialVersionMap[name], appStateMacVerification.snapshot, logger);
+                             states[name] = newState;
 diff --git a/node_modules/baileys/lib/Socket/messages-recv.js b/node_modules/baileys/lib/Socket/messages-recv.js
 index f2003ac..9a9fb77 100644
 --- a/node_modules/baileys/lib/Socket/messages-recv.js
@@ -39,6 +62,20 @@ index f2003ac..9a9fb77 100644
      ws.on('CB:ack,class:message', (node) => {
          handleBadAck(node).catch(error => onUnexpectedError(error, 'handling bad ack'));
      });
+diff --git a/node_modules/baileys/lib/Utils/chat-utils.js b/node_modules/baileys/lib/Utils/chat-utils.js
+index c30265d..1cbcb34 100644
+--- a/node_modules/baileys/lib/Utils/chat-utils.js
++++ b/node_modules/baileys/lib/Utils/chat-utils.js
+@@ -277,7 +277,8 @@ export const extractSyncdPatches = async (result, options) => {
+                 syncds.push(syncd);
+             }
+         }
+-        final[name] = { patches: syncds, hasMorePatches, snapshot };
++        // type="error": o servidor recusou a versão local (ex.: estado velho depois de reconectar com QR)
++        final[name] = { patches: syncds, hasMorePatches, snapshot, error: collectionNode.attrs.type === 'error' };
+     }));
+     return final;
+ };
 diff --git a/node_modules/baileys/lib/Utils/messages-media.js b/node_modules/baileys/lib/Utils/messages-media.js
 index a3d2fa6..90d9bce 100644
 --- a/node_modules/baileys/lib/Utils/messages-media.js
