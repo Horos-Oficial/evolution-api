@@ -654,6 +654,8 @@ export class BaileysStartupService extends ChannelStartupService {
       maxMsgRetryCount: 4,
       fireInitQueries: true,
       connectTimeoutMs: 30_000,
+      // Consulta sem resposta (limite de taxa do WhatsApp) esperava o padrão de 60 s dentro da fila serial de eventos
+      defaultQueryTimeoutMs: 20_000,
       keepAliveIntervalMs: 30_000,
       qrTimeout: 45_000,
       emitOwnEvents: false,
@@ -1501,7 +1503,14 @@ export class BaileysStartupService extends ChannelStartupService {
           } = {
             remoteJid: received.key.remoteJid,
             pushName: received.key.fromMe ? '' : received.key.fromMe == null ? '' : received.pushName,
-            profilePicUrl: (await this.profilePicture(received.key.remoteJid)).profilePictureUrl,
+            // Foto só para contato novo e no máximo 5 s: buscar a cada mensagem, dentro da fila serial de eventos,
+            // travava o número inteiro quando o WhatsApp parava de responder (fila 60 s atrás por mensagem)
+            profilePicUrl: contact
+              ? contact.profilePicUrl
+              : await Promise.race([
+                  this.profilePicture(received.key.remoteJid).then((r) => r.profilePictureUrl),
+                  new Promise<null>((resolve) => setTimeout(() => resolve(null), 5_000)),
+                ]),
             instanceId: this.instanceId,
           };
 
