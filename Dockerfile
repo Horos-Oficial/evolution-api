@@ -15,9 +15,6 @@ COPY ./tsup.config.ts ./
 
 RUN npm ci --silent
 
-COPY ./Docker/scripts/patch-baileys.cjs ./Docker/scripts/patch-baileys.cjs
-RUN node ./Docker/scripts/patch-baileys.cjs
-
 COPY ./src ./src
 COPY ./public ./public
 COPY ./prisma ./prisma
