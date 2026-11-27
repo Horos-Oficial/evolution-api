@@ -657,7 +657,8 @@ export class BaileysStartupService extends ChannelStartupService {
       // Consulta sem resposta (limite de taxa do WhatsApp) esperava o padrão de 60 s dentro da fila serial de eventos
       defaultQueryTimeoutMs: 20_000,
       keepAliveIntervalMs: 30_000,
-      qrTimeout: 45_000,
+      // Sem qrTimeout: o Baileys usa 60 s no 1º QR e 20 s nos seguintes, o tempo que o WhatsApp aceita cada
+      // código. Com 45 s fixo, a partir do 2º QR a tela ficava ~25 s mostrando um código já vencido.
       emitOwnEvents: false,
       shouldIgnoreJid: (jid) => {
         if (this.localSettings.syncFullHistory && isJidGroup(jid)) {
