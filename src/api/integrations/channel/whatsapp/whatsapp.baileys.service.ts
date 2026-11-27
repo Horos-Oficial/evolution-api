@@ -4160,14 +4160,22 @@ export class BaileysStartupService extends ChannelStartupService {
       }
 
       const fullName = data.fullName.trim();
+      // Mesmo formato que o celular usa ao sincronizar um contato: número no índice do patch e o LID
+      // dentro da ação (lidJid). Sem o lidJid o WhatsApp removeu todos os aparelhos vinculados do número
+      // 1,5 s depois (27/11, conflict device_removed). Ver evolution-foundation/evolution-api#2758.
+      const pnJid = jidNormalizedUser(isWA.jid);
+      const lid = await this.client.signalRepository.lidMapping.getLIDForPN(pnJid).catch(() => null);
+      if (!lid) throw new BadRequestException(`LID desconhecido para ${pnJid}`);
       await this.ensureAppStateKey();
-      await this.client.addOrEditContact(isWA.jid, {
+      await this.client.addOrEditContact(pnJid, {
         fullName,
         firstName: fullName.split(/\s+/)[0],
+        lidJid: jidNormalizedUser(lid),
+        pnJid,
         saveOnPrimaryAddressbook: true,
       });
 
-      return { saved: 'success', jid: isWA.jid };
+      return { saved: 'success', jid: pnJid, lid: jidNormalizedUser(lid) };
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
       throw new InternalServerErrorException('Error saving contact', error.toString());
